@@ -6,6 +6,17 @@ the graph and plan formats may still change before 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- `response.refusedResource` in a template names where a refused request's error body holds what it created all the
+  same, as Stripe returns the PaymentIntent of a declined confirmation as `error.payment_intent`. On a failing status
+  with an object there, the step's outputs are read from it by the template's own extract rules and transform, stored
+  for later steps, and its node's cleanup registered, whether the refusal was expected (`expectFailure`, a fuzz case)
+  or not. The step's assertions still read the error body, and it passes or fails as before; the archive records the
+  path as the step's `refusedResource`. Before, every refusal stored no outputs and registered no cleanup: the Stripe
+  nightlies of 10 and 11 December had ACH debits declined by a fault on Stripe's side, each leaving a PaymentIntent and
+  a SetupIntent open, and the guards that look for open intents failed on them for three nights.
+
 ### Changed
 
 - A run that ends on a refused step says what the API said. The run's error, which `aat run plan` prints on its

@@ -253,6 +253,7 @@ response:
 - `response.extract` is a map from output name to a gjson path into the response JSON (`$.` prefixes are accepted). A path can count an array, `productCount: products.#`, or query it: `'orders.#(status=="open")#'` for every match, `#(…)` without the last `#` for the first, and `|#` after a query for how many. Match a null or missing field with `==~null` and a present, non-null one with `!=~null`; `==null` compares a string and never matches a JSON `null`
 - For array extraction, give the output a `path` and a `fields` map from element field name to a path within each element
 - A rule whose path may be missing takes `optional: true`, which leaves the output out, or `default:`, the value to use when the path is missing or `null`: `nextCursor: {path: meta.after, default: ""}`. A rule takes one of them, and with `fields` a default is a list, usually `[]`
+- `response.refusedResource: error.payment_intent` names where a refused request's error body holds what it created all the same, as Stripe returns the PaymentIntent of a declined confirmation. On a failing status with an object there, the step's outputs are read from it by the same rules and transform, stored for later steps, and its node's cleanup registered, whether or not the step expected the refusal; its assertions still read the error body. Without it, a refusal creates nothing as far as AAT knows, and a resource the API made anyway outlives the run
 - A rule can read a response header in place of a body path: `requestId: {header: X-Request-Id}`. Names match in any case; the value is converted to the output's `integer`, `float`, or `boolean` type; `optional:` and `default:` work as for a path; and a template whose rules all read headers needs no JSON body, so a `204` works
 - `{{#key}}…{{/key}}` repeats its body once per element of the list input `key`. `{{.}}` is the element, `{{.field}}` is a field of it, and `{{@index}}` is its position from 0. The copies are joined with commas, except in a form body or a query string: there a body that writes a whole `key=value` pair is joined with `&` (`{{#tags}}tags[]={{.}}{{/tags}}`), and a body that starts with `&` is repeated with nothing between. Wrap an optional list in `{{?key}}…{{/key}}`. A block key may contain hyphens and may end in `[]`, so an input named for an array query parameter gates its own block: `{{?status[]}}?status[]={{status[]}}{{/status[]}}`
 
@@ -380,7 +381,7 @@ response:
     return outputs
 ```
 
-- **When it runs:** after all extract rules, and only on a status below 400.
+- **When it runs:** after all extract rules, and only on a status below 400, or on the object a `refusedResource` finds in an error body.
 - **What it sees:**
   - `outputs`: the extracted values
   - `json_path(path)`: a gjson lookup into the raw response body; `nil` when the path is missing
@@ -713,7 +714,9 @@ which takes any status in it: `status: [4xx]` passes on any refusal and fails
 on a 5xx. Classes work in mutation `expectStatus` and overlay `expectFailure`
 too. An error a 200's body reports matches by the status `errorDetection` gives
 it (see Error Detection). An expected-failure step
-stores no outputs, so a later step can't read an ID from its error body. To check
+stores no outputs, so a later step can't read an ID from its error body, unless
+its template's `response.refusedResource` names where the body holds what the
+refusal created (see Template Rules). To check
 the rejected object afterwards, create it in an earlier step that succeeds and
 make the rejected call on it, or find it with a list step filtered by a value you
 generated. Assertions on the step itself still read the error body, such as a

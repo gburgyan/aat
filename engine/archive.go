@@ -76,6 +76,7 @@ func convertStepResult(s StepResult, baseURL string) archive.StepRecord {
 		DurationMs:      s.Duration.Milliseconds(),
 		Inputs:          s.Inputs,
 		Outputs:         s.Outputs,
+		RefusedResource: s.RefusedResource,
 		TransformScript: s.TransformScript,
 		Error:           errString(s.Error),
 		RetryCount:      s.RetryCount,

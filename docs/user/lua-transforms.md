@@ -27,7 +27,7 @@ A template may have `extract` rules, a `transform`, or both. With both, the extr
 
 ## When It Runs
 
-For steps in the main flow and verification steps, AAT runs extraction, and then the transform, only when the response status is below 400. An error response (including the expected error of an `expectFailure` step) skips both, so the step records no outputs.
+For steps in the main flow and verification steps, AAT runs extraction, and then the transform, only when the response status is below 400. An error response (including the expected error of an `expectFailure` step) skips both, so the step records no outputs. The exception is a template with a [`refusedResource`](templates.md#a-refusal-that-creates-something): when the error body holds an object at that path, extraction and the transform run on that object, and `json_path` reads it as the body.
 
 Within a step, the order is:
 

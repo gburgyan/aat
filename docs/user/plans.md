@@ -654,6 +654,7 @@ When `expectFailure` is set:
 - The step fails if the response returns a success status (2xx), unless an error in its body stands for a listed one
 - Retries are skipped — the first response determines the outcome
 - Cleanup still runs normally
+- A refusal stores no outputs and registers no cleanup, unless the template's [`refusedResource`](templates.md#a-refusal-that-creates-something) finds what it created all the same in the error body; then a later step can read its outputs and cleanup releases it
 
 #### Known issues: a failure with a deadline
 

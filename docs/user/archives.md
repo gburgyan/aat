@@ -65,6 +65,7 @@ Each step record holds:
 | `request` | Method, full URL, headers, and body. A body that isn't JSON, such as a form-encoded one, is archived as the text it was sent as, and its `Content-Type` header says which it is. When an override routed the step elsewhere, `originalUrl` holds the URL it would have used |
 | `response` | Status, headers, and body |
 | `outputs`, `displayOutputs` | Extracted outputs (after any [Lua transform](lua-transforms.md), whose script is in `transformScript`) and the plan's display outputs |
+| `refusedResource` | On a refused step, the path in its error body that its outputs were read from, when the template's [`refusedResource`](templates.md#a-refusal-that-creates-something) found what the refusal created there |
 | `resolutions` | How each input got its value: `source` (such as `plan_default`, `graph_default`, `layer`, `expression`, `plan_from`, `select_edge`, or `fallback_pool`), the `layer` that set the value, the raw and final value, the step and output it came from, and whether a `constraint` passed |
 | `selections` | For inputs picked from an array: source step and field, array size, filter and how many elements passed it, strategy, and the selected index |
 | `validation` | Each assertion's type, pass or fail, and message |
