@@ -89,6 +89,17 @@ aat run batch --parallel 4
 
 In parallel mode, AAT displays a compact progress renderer that tracks all active plans. Sequential mode shows step-by-step output for each plan.
 
+Either way, the batch ends with a line for each plan that failed or errored, saying why, and then the totals, so a long batch's log ends with what went wrong:
+
+```
+full-lifecycle: FAILED: step "getShipment" returned status 404: shipment "shp_0001" not found [code: NOT_FOUND]
+giftcard-express: FAILED: step "inc0_getShipment" (getShipment) returned status 404: shipment "shp_0002" not found [code: NOT_FOUND]
+resilience: FAILED: step "getShipment" returned status 404: shipment "shp_0004" not found [code: NOT_FOUND]
+
+Batch: 4/7 PASSED, 3 FAILED (567ms)
+Archive: /path/to/shop/_output/runs/batch-20261215-135943-21b211c4
+```
+
 Parallel plans share the environment's [request pacing](environments.md#request-pacing): with `settings.minRequestInterval: 250ms`, `--parallel 4` still starts at most four requests a second.
 
 ### Layer Expansion
@@ -222,18 +233,18 @@ PASSED (5/5 steps)
 Archive: /path/to/shop/_output/runs/run-20260910-231358-a09d855d/archive.json
 ```
 
-A failed or errored run prints its error instead of the step counts, for example `FAILED: step "getShipment" returned status 404`.
+A failed or errored run prints its error instead of the step counts, for example `FAILED: step "getShipment" returned status 404: shipment "shp_0001" not found [code: NOT_FOUND]`. When the step was refused with a JSON error body in a common shape (an `error` object, a list of `errors`, OAuth 2.0's `error_description`, or a top-level `message`, `detail`, or `title`), the error ends with its message and code; a gRPC step ends with the status's message.
 
 For batches, each run gets one line, followed by the totals and the batch directory. Here three shop plans failed because `--override` sent `getShipment` to the wrong region:
 
 ```
 $ aat run batch --quiet --override getShipment=http://localhost:8765/eu/v1
-full-lifecycle: FAILED: step "getShipment" returned status 404
-giftcard-express: FAILED: step "getShipment" returned status 404
+full-lifecycle: FAILED: step "getShipment" returned status 404: shipment "shp_0001" not found [code: NOT_FOUND]
+giftcard-express: FAILED: step "inc0_getShipment" (getShipment) returned status 404: shipment "shp_0002" not found [code: NOT_FOUND]
 negative/add-item-mutations: PASSED
 negative/state-machine: PASSED
 registered-paypal-coupon: PASSED
-resilience: FAILED: step "getShipment" returned status 404
+resilience: FAILED: step "getShipment" returned status 404: shipment "shp_0004" not found [code: NOT_FOUND]
 smoke: PASSED
 Batch: 4/7 PASSED, 3 FAILED
 Archive: /path/to/shop/_output/runs/batch-20260910-231405-dfb83c02

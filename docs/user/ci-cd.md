@@ -28,7 +28,7 @@ aat run plan smoke-test --json
 | Field | Type | Description |
 |-------|------|-------------|
 | `outcome` | string | `"passed"`, `"failed"`, `"error"`, `"aborted"` (interrupted), or `"stopped"` (`--stop-after` checkpoint) |
-| `error` | string | Why the run did not pass, such as `step "createOrder" returned status 400` (omitted when the run passed) |
+| `error` | string | Why the run did not pass, such as `step "createOrder" returned status 400: cart is empty [code: CART_EMPTY]`, which ends with what a JSON error body says when it is in a common shape (omitted when the run passed) |
 | `steps` | array | Per-step results (see StepSummary below) |
 | `cleanup` | array | Cleanup step results (same schema as steps, plus `cleanup_for`: the step whose resource each one releases, or the cleanup step before it in a chain; omitted if none) |
 | `summary` | object | Aggregate stats: `total_steps`, `passed_steps`, `failed_steps` (main steps only), `duration_ms` (the run's wall-clock time, retry waits and cleanup included), and `issues` — a map of issue category to count (currently `oas` for OpenAPI violations; omitted when empty) |
@@ -111,7 +111,7 @@ aat run plan smoke-test --json
 ```json
 {
   "outcome": "failed",
-  "error": "step \"createOrder\" returned status 400",
+  "error": "step \"createOrder\" returned status 400: cart is empty [code: CART_EMPTY]",
   "steps": [
     {
       "name": "search",

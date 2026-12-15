@@ -572,7 +572,7 @@ assertions:
   - two decimal numbers written as text, such as `"221.78"`, order as numbers with `< > <= >=`; `==` compares text
   - no `null` (check a missing or null field with a `fieldAbsent` assertion), arithmetic, or indexing
   - write `!(a == b)`, not `!a == b`
-- **An output the step didn't produce.** A predicate reads outputs by name, and a name the step has no output for fails the assertion with `unknown field "trackingNumber"`; it doesn't read as "not equal". An `optional` output is missing whenever the response lacks its path, and one extracted as null fails too, with `cannot compare type <nil>`. When an output may be absent:
+- **An output the step didn't produce.** A predicate reads outputs by name, and a name the step has no output for fails the assertion with `unknown field "trackingNumber"`; it doesn't read as "not equal". An `optional` output is missing whenever the response lacks its path, and one extracted as null fails too, with `cannot compare type <nil>`. A step that fails is checked against its error body, not outputs, and the message adds `the step returned 403, so the predicate read the error body, not outputs`: look at the step's status and the run's error, which ends with what the error body says. When an output may be absent:
   - assert presence with `{type: fieldExists, path: trackingNumber}` when the output must be there; it fails on a missing or null output
   - assert absence with `{type: fieldAbsent, path: trackingNumber}` when it must not be there, as with an error body that leaves out `code`
   - keep the name out of predicates on steps whose response may not hold it

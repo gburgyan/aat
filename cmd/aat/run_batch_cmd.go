@@ -267,22 +267,8 @@ func executeBatch(ba *batchArgs) int {
 
 	if ba.Quiet && res.summary != nil {
 		for _, r := range res.summary.Runs {
-			name := specDisplayName(r.PlanName, r.Permutation)
-			attemptSuffix := ""
-			if r.Attempts > 1 {
-				attemptSuffix = fmt.Sprintf(" (%d attempts)", r.Attempts)
-			}
-			switch r.Outcome {
-			case "passed":
-				_, _ = fmt.Fprintf(os.Stdout, "%s: %s%s\n", name, colorOutcome("PASSED", color), attemptSuffix)
-			case "failed":
-				_, _ = fmt.Fprintf(os.Stdout, "%s: %s: %s%s\n", name, colorOutcome("FAILED", color), r.Error, attemptSuffix)
-			case "error":
-				_, _ = fmt.Fprintf(os.Stdout, "%s: %s: %s%s\n", name, colorOutcome("ERROR", color), r.Error, attemptSuffix)
-			case "aborted":
-				_, _ = fmt.Fprintf(os.Stdout, "%s: %s%s\n", name, colorOutcome("ABORTED", color), attemptSuffix)
-			case "skipped":
-				_, _ = fmt.Fprintf(os.Stdout, "%s: %s (duplicate of %s)\n", name, colorOutcome("SKIPPED", color), r.DuplicateOf)
+			if line := batchRunLine(r, color); line != "" {
+				_, _ = fmt.Fprintln(os.Stdout, line)
 			}
 		}
 		_, _ = fmt.Fprintf(os.Stdout, "Batch: %d/%d %s",
@@ -319,6 +305,36 @@ func executeBatch(ba *batchArgs) int {
 		fmt.Fprintf(os.Stderr, "aat: %s\n", res.err)
 	}
 	return batchExitCode(res)
+}
+
+// batchRunLine is a batch run's result on one line, as --quiet prints every
+// run and a batch's closing summary prints each that failed or errored: its
+// name and outcome, why it failed, and how many attempts it took, as in
+// `smoke: FAILED: step "pay" returned status 402 (2 attempts)`. It is "" for
+// an outcome it doesn't know.
+func batchRunLine(r BatchRunResult, color bool) string {
+	name := specDisplayName(r.PlanName, r.Permutation)
+	attemptSuffix := ""
+	if r.Attempts > 1 {
+		attemptSuffix = fmt.Sprintf(" (%d attempts)", r.Attempts)
+	}
+	reason := ""
+	if r.Error != "" {
+		reason = ": " + r.Error
+	}
+	switch r.Outcome {
+	case "passed":
+		return fmt.Sprintf("%s: %s%s", name, colorOutcome("PASSED", color), attemptSuffix)
+	case "failed":
+		return fmt.Sprintf("%s: %s%s%s", name, colorOutcome("FAILED", color), reason, attemptSuffix)
+	case "error":
+		return fmt.Sprintf("%s: %s%s%s", name, colorOutcome("ERROR", color), reason, attemptSuffix)
+	case "aborted":
+		return fmt.Sprintf("%s: %s%s", name, colorOutcome("ABORTED", color), attemptSuffix)
+	case "skipped":
+		return fmt.Sprintf("%s: %s (duplicate of %s)", name, colorOutcome("SKIPPED", color), r.DuplicateOf)
+	}
+	return ""
 }
 
 // batchExitCode maps a batchResult to a process exit code.
@@ -592,7 +608,19 @@ func batchCommand(ctx context.Context, args *batchArgs, out io.Writer) *batchRes
 		logf("aat: warning: failed to write batch.json: %s\n", err)
 	}
 
-	// 9. Print aggregate summary
+	// 9. Print aggregate summary: why each run that failed or errored did, so
+	// a long batch's log ends with its failures, then the totals.
+	failuresListed := false
+	for _, r := range runs {
+		if r.Outcome != "failed" && r.Outcome != "error" {
+			continue
+		}
+		if !failuresListed {
+			logf("\n")
+			failuresListed = true
+		}
+		logf("%s\n", batchRunLine(r, false))
+	}
 	logf("\nBatch: %d/%d PASSED", stats.PassedPlans, stats.TotalPlans)
 	if stats.FailedPlans > 0 {
 		logf(", %d FAILED", stats.FailedPlans)
