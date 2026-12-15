@@ -6,7 +6,7 @@ The numbers count the same things for all four: the operations the graph covers,
 
 | Project | API | Scale |
 |---|---|---|
-| [aat-duffel](https://github.com/gburgyan/aat-duffel) | Duffel flights, test mode | 66 operations, 47 plans, 14 layers; 47/47 in ~3½ min |
+| [aat-duffel](https://github.com/gburgyan/aat-duffel) | Duffel flights, test mode | 65 operations, 46 plans, 14 layers; 46/46 in ~3½ min |
 | [aat-stripe](https://github.com/gburgyan/aat-stripe) | Stripe payments, test mode | 82 operations, 53 plans, 14 layers; 53/53 in ~5 min |
 | [aat-shippo](https://github.com/gburgyan/aat-shippo) | Shippo shipping, test mode | 46 of 70 operations, 28 plans, 9 layers; 28/28 in ~2½ min |
 | [aat-qdrant](https://github.com/gburgyan/aat-qdrant) | Qdrant vector database over gRPC, local container | all 52 public unary gRPC methods as 77 operations, 38 plans, 6 layers; 38/38 in ~70 s |
@@ -15,9 +15,9 @@ The numbers count the same things for all four: the operations the graph covers,
 
 Duffel sells flights from many airlines through one API: search, price, book, add seats and bags, change, cancel. Its test mode books nothing real.
 
-The project covers 66 operations with 47 plans and 14 layers; the full batch passes 47/47 in about three and a half minutes. Duffel publishes no official OpenAPI spec, so the graph is the machine-readable description of the API, and everything the README says about Duffel came from runs. Layers vary the search on five axes — area, cabin, lead time, round trip, party — and a `--layer-group` batch crosses them, skipping any permutation that equals the default.
+The project covers 65 operations with 46 plans and 14 layers; the full batch passes 46/46 in about three and a half minutes. Duffel publishes no official OpenAPI spec, so the graph is the machine-readable description of the API, and everything the README says about Duffel came from runs. Layers vary the search on five axes — area, cabin, lead time, round trip, party — and a `--layer-group` batch crosses them, skipping any permutation that equals the default.
 
-A team building a travel product on Duffel clones it, exports a test token, and has a search-to-booking suite and a reference for the call order on day one. Not covered: Stays, Cars, and card payments, which answer 403 on the account it was built against, and the features Duffel has deprecated or closed.
+A team building a travel product on Duffel clones it, exports a test token, and has a search-to-booking suite and a reference for the call order on day one. Not covered: Stays, Cars, and card payments, which answer 403 on the account it was built against, and the features Duffel has deprecated or closed, Links among them since December 2026.
 
 ![The Order tab in the web UI: a family of four with an infant, their seats on the flight, and the seats and bags bought](https://raw.githubusercontent.com/gburgyan/aat-duffel/main/docs/images/order.png)
 
