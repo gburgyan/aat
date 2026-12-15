@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gburgyan/aat/adapter"
@@ -341,6 +342,68 @@ func TestBatchCommand_MixedResults(t *testing.T) {
 	assert.Equal(t, 2, res.summary.Summary.TotalPlans)
 	assert.Equal(t, 1, res.summary.Summary.PassedPlans)
 	assert.Equal(t, 1, res.summary.Summary.FailedPlans)
+}
+
+// TestBatchCommand_SummaryListsFailures checks that a batch's closing summary
+// says why each plan that failed did, after the progress and before the
+// totals, and leaves out the plans that passed.
+func TestBatchCommand_SummaryListsFailures(t *testing.T) {
+	reqCount := 0
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqCount++
+		w.Header().Set("Content-Type", "application/json")
+		if reqCount == 2 { // beta, which runs after alpha
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error": {"code": "unavailable_feature", "message": "This feature is unavailable."}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"result": "ok"})
+	}))
+	defer apiServer.Close()
+
+	planDir := t.TempDir()
+	writeFile(t, filepath.Join(planDir, "alpha.yaml"), "execution:\n  steps:\n    - node: testNode\n      values:\n        input1: hello\n")
+	writeFile(t, filepath.Join(planDir, "beta.yaml"), "execution:\n  steps:\n    - node: testNode\n      values:\n        input1: world\n")
+
+	var out bytes.Buffer
+	res := batchCommand(context.Background(), &batchArgs{
+		runArgs: runArgs{
+			EnvPath:       writeTestEnv(t, "none", apiServer.URL),
+			GraphPath:     "testdata/test_graph.yaml",
+			TemplatesPath: "testdata/templates",
+			OutputDir:     filepath.Join(t.TempDir(), "runs"),
+		},
+		PlanDirs: []string{planDir},
+	}, &out)
+
+	require.NotNil(t, res.summary)
+	output := out.String()
+	failure := "\nbeta: FAILED: step \"testNode\" returned status 403: This feature is unavailable. [code: unavailable_feature]\n"
+	require.Contains(t, output, failure)
+	assert.Less(t, strings.Index(output, failure), strings.Index(output, "Batch: 1/2 PASSED, 1 FAILED"), "the failures come before the totals")
+	assert.NotContains(t, output, "\nalpha: ", "a plan that passed is not listed")
+}
+
+func TestBatchRunLine(t *testing.T) {
+	tests := []struct {
+		name string
+		run  BatchRunResult
+		want string
+	}{
+		{"passed", BatchRunResult{PlanName: "smoke", Outcome: "passed"}, "smoke: PASSED"},
+		{"passed on a retry", BatchRunResult{PlanName: "smoke", Outcome: "passed", Attempts: 2}, "smoke: PASSED (2 attempts)"},
+		{"failed", BatchRunResult{PlanName: "smoke", Outcome: "failed", Error: `step "pay" returned status 402`}, `smoke: FAILED: step "pay" returned status 402`},
+		{"failed without an error", BatchRunResult{PlanName: "smoke", Outcome: "failed"}, "smoke: FAILED"},
+		{"error after retries", BatchRunResult{PlanName: "smoke", Outcome: "error", Error: "connection refused", Attempts: 3}, "smoke: ERROR: connection refused (3 attempts)"},
+		{"aborted", BatchRunResult{PlanName: "smoke", Outcome: "aborted", Error: "interrupted"}, "smoke: ABORTED"},
+		{"skipped", BatchRunResult{PlanName: "smoke", Permutation: "premium", Outcome: "skipped", DuplicateOf: "smoke [(base)]"}, "smoke [premium]: SKIPPED (duplicate of smoke [(base)])"},
+		{"unknown outcome", BatchRunResult{PlanName: "smoke", Outcome: "running"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, batchRunLine(tt.run, false))
+		})
+	}
 }
 
 func TestBatchCommand_WritesBatchJSON(t *testing.T) {

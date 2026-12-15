@@ -11,6 +11,7 @@ import (
 	"github.com/gburgyan/aat/adapter"
 	"github.com/gburgyan/aat/internal/grpcstatus"
 	"github.com/gburgyan/aat/plan"
+	"github.com/tidwall/gjson"
 )
 
 // ErrorCategory classifies step failures for retry and reporting purposes.
@@ -350,10 +351,79 @@ func (r *StepResult) StatusText() string {
 // failureStatusText describes the status a step failed with, for the message
 // that ends a run. A gRPC step names its code and the server's message, which
 // is where the reason for an unreachable host or a refused call lives; an HTTP
-// step reads as it always has.
+// step adds what its error body says, when the body is in a common shape:
+// `status 403: This feature is unavailable. [code: unavailable_feature]`.
 func failureStatusText(resp *adapter.Response, code int) string {
 	if text, ok := grpcStatusText(resp); ok {
 		return text
 	}
-	return fmt.Sprintf("status %d", code)
+	text := fmt.Sprintf("status %d", code)
+	if msg := failureMessage(resp); msg != "" {
+		text += ": " + msg
+	}
+	return text
+}
+
+// failureMessage is what a failing response says went wrong: a gRPC status's
+// message, or what an HTTP error body says (see errorBodyMessage).
+func failureMessage(resp *adapter.Response) string {
+	switch {
+	case resp == nil:
+		return ""
+	case resp.GRPC != nil:
+		return resp.GRPC.Message
+	}
+	return errorBodyMessage(resp.Body)
+}
+
+// errorBodyFields are where common JSON error bodies keep their message and
+// code, tried in order: an error object (Stripe, Google, and many more), the
+// first of a list of errors (JSON:API, Duffel), OAuth 2.0's error_description,
+// and a message, problem+json detail or title, or plain error string at the
+// top. A code path that holds nothing is left out of the text.
+var errorBodyFields = []struct{ message, code string }{
+	{"error.message", "error.code"},
+	{"errors.0.message", "errors.0.code"},
+	{"errors.0.detail", "errors.0.code"},
+	{"errors.0.title", "errors.0.code"},
+	{"error_description", "error"},
+	{"message", "code"},
+	{"detail", ""},
+	{"title", ""},
+	{"error", ""},
+}
+
+// maxErrorMessageLen caps the message errorBodyMessage reports, in runes, so
+// that an error body that holds a page of text does not flood a progress line.
+const maxErrorMessageLen = 300
+
+// errorBodyMessage is what an HTTP error body says went wrong, as "message
+// [code: code]", read from the first of errorBodyFields whose message is a
+// non-empty string; "" when the body is not JSON or holds none of them. Only
+// those fields are read: an excerpt of a body in another shape could carry
+// whatever the response held, such as a secret, into a CI log.
+func errorBodyMessage(body []byte) string {
+	if len(body) == 0 || !gjson.ValidBytes(body) {
+		return ""
+	}
+	for _, f := range errorBodyFields {
+		m := gjson.GetBytes(body, f.message)
+		if m.Type != gjson.String {
+			continue
+		}
+		msg := strings.Join(strings.Fields(m.String()), " ")
+		if msg == "" {
+			continue
+		}
+		if r := []rune(msg); len(r) > maxErrorMessageLen {
+			msg = string(r[:maxErrorMessageLen]) + "…"
+		}
+		if f.code != "" {
+			if c := gjson.GetBytes(body, f.code); (c.Type == gjson.String || c.Type == gjson.Number) && c.String() != "" {
+				msg += fmt.Sprintf(" [code: %s]", c.String())
+			}
+		}
+		return msg
+	}
+	return ""
 }

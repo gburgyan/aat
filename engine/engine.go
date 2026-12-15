@@ -950,7 +950,9 @@ func oasErrorCount(v *oas.ValidationResult) int {
 
 // unexpectedStatusText says what an expectFailure step got instead of the
 // failure it expected, and, for an error its body reported, what made that
-// the status: "400 (a body error in a 200 response)".
+// the status: "400 (a body error in a 200 response)". A different failing
+// status adds what the response says went wrong, as a step that fails
+// without expecting to does: "403: This feature is unavailable."
 func unexpectedStatusText(r *StepResult) string {
 	text := r.ExpectFailure.ActualText()
 	switch rbe := r.ResponseBodyError; {
@@ -958,6 +960,10 @@ func unexpectedStatusText(r *StepResult) string {
 		text += fmt.Sprintf(" (a body error in a %d response)", r.StatusCode)
 	case rbe != nil:
 		text += ", whose body reports an error that its errorDetection rule gives no status, so it can't match a failure status"
+	case r.StatusCode >= 400:
+		if msg := failureMessage(r.Response); msg != "" {
+			text += ": " + msg
+		}
 	}
 	return text
 }
@@ -1321,6 +1327,8 @@ func (e *Engine) runStepAssertions(step plan.Step, node *graph.Node, state *RunS
 			if ob, err := json.Marshal(result.Outputs); err == nil {
 				normalBody, normalEval = ob, namingMissingOutputs(predicateEval)
 			}
+		} else if why := noOutputsReason(result); why != "" {
+			normalEval = namingFailedStep(predicateEval, why)
 		}
 
 		schemaCheck := buildSchemaCheck(result.OASValidation)
@@ -1390,6 +1398,38 @@ func namingMissingOutputs(eval validate.PredicateEvalFunc) validate.PredicateEva
 			if _, produced := outputs[name]; !produced {
 				return ok, fmt.Errorf("%w: the step produced no output %q (an optional output is absent when the response doesn't hold it)", err, name)
 			}
+		}
+		return ok, err
+	}
+}
+
+// noOutputsReason says why the assertions of a step that came back read its
+// body rather than outputs, when it is because the step failed: "the step
+// returned 403", or "the response body reports an error". It is "" for any
+// other step.
+func noOutputsReason(result *StepResult) string {
+	switch {
+	case result.Response == nil:
+		return ""
+	case result.StatusCode >= 400:
+		return "the step returned " + ActualStatusText(result.Response, result.StatusCode)
+	case result.ResponseBodyError != nil:
+		return "the response body reports an error"
+	}
+	return ""
+}
+
+// namingFailedStep wraps the predicate evaluator of a step that failed, whose
+// assertions read its error body rather than outputs. A predicate that names
+// a field the error body doesn't hold, usually an output the step would have
+// had on success, says why the field is missing, rather than reading as a
+// mistake in the plan.
+func namingFailedStep(eval validate.PredicateEvalFunc, why string) validate.PredicateEvalFunc {
+	return func(expr string, fields map[string]any) (bool, error) {
+		ok, err := eval(expr, fields)
+		var unknown *predicate.UnknownFieldError
+		if errors.As(err, &unknown) {
+			return ok, fmt.Errorf("%w: %s, so the predicate read the error body, not outputs", err, why)
 		}
 		return ok, err
 	}

@@ -616,12 +616,12 @@ aat: executing plan (5 steps)...
     deleteOrder            204  0ms
     deleteCart             204  0ms
 
-FAILED: step "pay" (paymentCharge) returned status 404
+FAILED: step "pay" (paymentCharge) returned status 404: /us/v1/payments/charges is served by the payments listener (default port 8766), not the shop API; route payment* operations there [code: WRONG_LISTENER]
 OAS: 1 warning(s)
 Archive: /home/you/shop-tutorial/runs/run-20260910-235242-8e0a1311/archive.json
 ```
 
-The payment went to the shop API, which does not serve `/payments/charges` (its error body, in the archive, says so), and the `OAS: 1 warning(s)` marker is runtime OpenAPI validation noticing that the request lacked the `X-API-Key` header the spec requires. Both cleanups ran anyway, in reverse order of creation. The payments API lives on its own host with its own credential, so route it there. Add `payHost` to the `_base` vars and an `overrides` entry to `_base` in `env.yaml`:
+The payment went to the shop API, which does not serve `/payments/charges`: the run's error ends with what the error body says, and the `OAS: 1 warning(s)` marker is runtime OpenAPI validation noticing that the request lacked the `X-API-Key` header the spec requires. Both cleanups ran anyway, in reverse order of creation. The payments API lives on its own host with its own credential, so route it there. Add `payHost` to the `_base` vars and an `overrides` entry to `_base` in `env.yaml`:
 
 ```yaml
 environments:

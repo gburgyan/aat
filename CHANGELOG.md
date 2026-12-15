@@ -6,6 +6,21 @@ the graph and plan formats may still change before 1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- A run that ends on a refused step says what the API said. The run's error, which `aat run plan` prints on its
+  `FAILED:` line and archives, `--quiet` and `--json` report, and the web UI shows, ends with the message and code of
+  a JSON error body in a common shape (an `error` object, a list of `errors`, OAuth 2.0's `error_description`, or a
+  top-level `message`, `detail`, or `title`): `step "session" returned status 403: This feature is unavailable.
+  [code: unavailable_feature]`. A wrong refusal on an `expectFailure` step says it too. Only those fields are read,
+  never an excerpt of the body, which could carry a secret into a CI log. The Duffel weekly of 14 December failed on
+  a 403 whose reason was only in the run archive.
+- `aat run batch` ends with a line for each plan that failed or errored, saying why, before the totals, in both
+  sequential and `--parallel` mode. Before, only `--quiet` said why, and a 47-plan log had to be searched for the
+  failing step.
+- A predicate that names an output on a step that failed says why the output is missing: `unknown field "urlIssued":
+  the step returned 403, so the predicate read the error body, not outputs`. Before, it read as a mistake in the plan.
+
 ## [0.4.2] - 2026-11-24
 
 A bug-fix release: an `expectFailure` step the API answers with a success cleans up what it created, so one API's
