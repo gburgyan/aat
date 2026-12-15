@@ -100,7 +100,7 @@ request:
 		{
 			name:    "removed response validate",
 			yaml:    "adapter: test\nrequest:\n  method: GET\n  path: /test\nresponse:\n  validate:\n    schema: s.json\n",
-			wantErr: `line 6: unknown key "validate" in template response (valid keys: extract, transform)`,
+			wantErr: `line 6: unknown key "validate" in template response (valid keys: extract, refusedResource, transform)`,
 		},
 		{
 			name:    "list as an extract rule",

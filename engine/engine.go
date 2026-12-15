@@ -403,13 +403,15 @@ func (e *Engine) Run(ctx context.Context, p *plan.Plan) (result *RunResult) {
 			failedSetup[step.FuzzSetup] = fmt.Sprintf("its copy of setup step %s failed", step.StepID())
 			e.fuzzRun.setupCopyFailed(step)
 			// One that failed only its checks may still have created something;
-			// one whose body says it failed did not, as on the happy path.
+			// one whose body says it failed did not, as on the happy path. One
+			// refused may have, when its template says where.
 			if stepResult.Error == nil && stepResult.StatusCode < 400 && stepResult.ResponseBodyError == nil && node.Cleanup.Node != "" {
 				if stepResult.Outputs != nil {
 					state.StoreOutputs(step.StepID(), stepResult.Outputs)
 				}
 				cleanupStack.Push(CleanupEntry{NodeName: node.Cleanup.Node, ForNode: node.Name, ForStep: step.StepID()})
 			}
+			keepRefusedResource(step, node, &stepResult, state, cleanupStack)
 			stepResults = append(stepResults, stepResult)
 			if e.Observer != nil {
 				e.Observer.OnStepComplete(i, total, stepResult)
@@ -448,7 +450,8 @@ func (e *Engine) Run(ctx context.Context, p *plan.Plan) (result *RunResult) {
 			}
 			// A case the API accepted may have created something to clean up,
 			// and the cleanup reads the step's outputs: without them it has
-			// nothing to name the resource by.
+			// nothing to name the resource by. So may one it refused, when
+			// the template says where the error body holds it.
 			if stepResult.Response != nil && stepResult.StatusCode < 400 && stepResult.ResponseBodyError == nil && stepResult.OutputsError == "" {
 				if stepResult.Outputs != nil {
 					state.StoreOutputs(step.StepID(), stepResult.Outputs)
@@ -457,6 +460,7 @@ func (e *Engine) Run(ctx context.Context, p *plan.Plan) (result *RunResult) {
 					cleanupStack.Push(CleanupEntry{NodeName: node.Cleanup.Node, ForNode: node.Name, ForStep: step.StepID()})
 				}
 			}
+			keepRefusedResource(step, node, &stepResult, state, cleanupStack)
 			stepResults = append(stepResults, stepResult)
 			if e.Observer != nil {
 				e.Observer.OnStepComplete(i, total, stepResult)
@@ -510,10 +514,12 @@ func (e *Engine) Run(ctx context.Context, p *plan.Plan) (result *RunResult) {
 			efr := stepResult.ExpectFailure
 
 			if efr.Passed {
-				// Expected failure occurred — this is a PASS.
-				// Do NOT store outputs (error responses have no useful outputs).
-				// Do NOT push cleanup (no resource was created).
+				// Expected failure occurred — this is a PASS. A refusal
+				// creates nothing, so no outputs are stored and no cleanup
+				// pushed, unless the template says where the error body holds
+				// what it created all the same.
 				// Mechanical assertions still ran in executeStepWith; check them.
+				keepRefusedResource(step, node, &stepResult, state, cleanupStack)
 				if stepResult.Validation != nil && !stepResult.Validation.Passed && !suppressed {
 					outcome = OutcomeFailed
 					if !e.ContinueOnAssertionFailure {
@@ -541,6 +547,7 @@ func (e *Engine) Run(ctx context.Context, p *plan.Plan) (result *RunResult) {
 					cleanupStack.Push(CleanupEntry{NodeName: node.Cleanup.Node, ForNode: node.Name, ForStep: step.StepID()})
 				}
 			}
+			keepRefusedResource(step, node, &stepResult, state, cleanupStack)
 			if suppressed {
 				kiLog.endedEarly()
 				end = &runEnd{}
@@ -553,6 +560,9 @@ func (e *Engine) Run(ctx context.Context, p *plan.Plan) (result *RunResult) {
 		}
 
 		if stepResult.StatusCode >= 400 {
+			// A refusal the plan didn't expect may still have created
+			// something, which would otherwise outlive the run.
+			keepRefusedResource(step, node, &stepResult, state, cleanupStack)
 			if suppressed {
 				kiLog.endedEarly()
 				end = &runEnd{}
@@ -1265,7 +1275,60 @@ func (e *Engine) executeStepWith(ctx context.Context, step plan.Step, node *grap
 	}
 
 	e.runStepAssertions(step, node, state, &result, inputs, resolvedAt)
+	if resp.StatusCode >= 400 {
+		e.readRefusedResource(node, adp, &result, inputs)
+	}
 	return result
+}
+
+// refusedOutputsReader is an adapter that can read the resource a refused
+// request created all the same: a template with a refusedResource path.
+type refusedOutputsReader interface {
+	RefusedOutputs(resp *adapter.Response) (map[string]any, bool, error)
+}
+
+// readRefusedResource gives a step the API refused the outputs of what the
+// refusal created all the same, when its template says where the error body
+// holds it, read as a success's outputs are. They are read after the step's
+// assertions, which check what the refusal said. One whose outputs can't be
+// read fails the step as a success's would, since its cleanup has nothing to
+// name the resource by.
+func (e *Engine) readRefusedResource(node *graph.Node, adp adapter.Adapter, result *StepResult, inputs map[string]any) {
+	reader, ok := adp.(refusedOutputsReader)
+	if !ok {
+		return
+	}
+	outputs, created, err := reader.RefusedOutputs(result.Response)
+	if !created {
+		return
+	}
+	tmpl, _ := e.registry.GetTemplate(node.Adapter)
+	if err != nil {
+		result.Error = fmt.Errorf("reading the resource the refused request created, at %s: %w", tmpl.Response.RefusedResource, err)
+		return
+	}
+	convertHeaderOutputs(outputs, node, tmpl)
+	outputs = echoInputOutputs(outputs, node, inputs)
+	result.Outputs = outputs
+	result.RefusedResource = tmpl.Response.RefusedResource
+	result.DisplayOutputs = displayOutputs(node, outputs)
+	if tmpl.HasTransform() {
+		result.TransformScript = tmpl.Response.Transform
+	}
+}
+
+// keepRefusedResource stores the outputs of what a refused step created all
+// the same and pushes its node's cleanup, as a step that succeeds does, so the
+// resource is released by its own id rather than left to fail a later run. A
+// step that created nothing is left as it is.
+func keepRefusedResource(step plan.Step, node *graph.Node, result *StepResult, state *RunState, cleanupStack *CleanupStack) {
+	if result.Error != nil || result.RefusedResource == "" {
+		return
+	}
+	state.StoreOutputs(step.StepID(), result.Outputs)
+	if node.Cleanup.Node != "" {
+		cleanupStack.Push(CleanupEntry{NodeName: node.Cleanup.Node, ForNode: node.Name, ForStep: step.StepID()})
+	}
 }
 
 // runStepAssertions evaluates a step's mechanical assertions against result and
@@ -1322,8 +1385,10 @@ func (e *Engine) runStepAssertions(step plan.Step, node *graph.Node, state *RunS
 			}
 		}
 
+		// A refused step's outputs are those of what the refusal created; its
+		// assertions check what the refusal said, in the error body.
 		normalBody, normalEval := resp.Body, predicateEval
-		if result.Outputs != nil {
+		if result.Outputs != nil && result.RefusedResource == "" {
 			if ob, err := json.Marshal(result.Outputs); err == nil {
 				normalBody, normalEval = ob, namingMissingOutputs(predicateEval)
 			}

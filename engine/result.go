@@ -136,6 +136,11 @@ type StepResult struct {
 	DisplayOutputs    []DisplayOutput            // outputs tagged with display labels
 	ExpectFailure     *ExpectFailureResult       // non-nil for negative assertion steps
 	ResponseBodyError *ResponseBodyError         // non-nil when error detected in 2xx response body
+	// RefusedResource, on a step the API refused that created a resource all
+	// the same, is the path in the error body that the step's Outputs were
+	// read from: its template's refusedResource. The step stores them and
+	// pushes its cleanup, whether or not it expected the refusal.
+	RefusedResource string
 	// OutputsError, on a fuzz step, says why its outputs could not be read
 	// from a successful response. The case is judged on the response anyway.
 	OutputsError string

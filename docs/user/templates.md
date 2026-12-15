@@ -485,7 +485,35 @@ response:
 - **Checked.** `aat validate` reports a default whose shape doesn't fit the graph output's type, such as a single value for a `string[]` output.
 - **No `null` default.** A default of `null` reads as no default; use `optional: true` to leave the output out.
 
-Extraction, and any `transform`, runs only for responses with status below 400. An error response produces no outputs.
+Extraction, and any `transform`, runs only for responses with status below 400. An error response produces no outputs, unless the template says where its body holds something the refusal created.
+
+### A Refusal That Creates Something
+
+Some APIs create a resource even when they refuse the request. Stripe answers a declined confirmation with a 402 and still makes the PaymentIntent, in `requires_payment_method`, which it returns inside the error:
+
+```json
+{"error": {"code": "card_declined", "message": "Your card was declined.",
+           "payment_intent": {"id": "pi_3Ul0...", "status": "requires_payment_method", "amount": 1500}}}
+```
+
+Name that object with `response.refusedResource`:
+
+```yaml
+response:
+  refusedResource: error.payment_intent
+  extract:
+    paymentIntentId: id
+    status: status
+```
+
+When a step on this template gets a failing status and the body holds an object at that path, AAT reads the step's outputs from that object, with the same extract rules and transform a success uses. Header rules still read the refused response's headers. Then:
+
+- **Cleanup.** The step stores the outputs and registers its node's [cleanup pairing](graphs.md#cleanup), so the resource is released by its own id. This holds whether the plan expected the refusal (an [`expectFailure`](plans.md#negative-testing-expectfailure) step, a [fuzz](fuzzing.md) case) or not, so a decline the plan didn't expect doesn't leave the resource to fail a later run.
+- **Later steps.** A later step can read the outputs, as in `from: decline.paymentIntentId`.
+- **Assertions.** The step's own assertions still read the error body, such as a `fieldEquals` on `error.code`, because they check what the refusal said.
+- **Pass or fail.** The step passes or fails as it would without the outputs.
+
+A body without an object at the path created nothing, and the step stores no outputs, as before. One with an object there whose outputs can't be read fails the step with an error, as a success's would: `reading the resource the refused request created, at error.payment_intent: extract path "paymentIntentId" (id) not found in response`. The [run archive](archives.md) records the path on the step as `refusedResource`. `aat validate` rejects a `refusedResource` that names the whole body, or a template that has neither `extract` rules nor a `transform` to read it by.
 
 ## Lua Transforms
 
@@ -681,6 +709,8 @@ response:
   transform: |               # optional — Lua post-processing script
     -- receives `outputs` table and `json_path()` function
     return outputs
+  refusedResource: "error.payment_intent"  # optional — where a refusal's error body holds what it
+                                           #   created all the same; outputs are read from it
 ```
 
 <!-- Source: `adapter/template.go`, `adapter/lua.go`. -->

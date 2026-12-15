@@ -51,14 +51,18 @@ type ArchiveMetadata struct {
 
 // StepRecord captures the execution trace for a single step.
 type StepRecord struct {
-	StepID          string                  `json:"stepId,omitempty" redact:"-"`
-	Node            string                  `json:"node" redact:"-"`
-	StartTime       time.Time               `json:"startTime,omitempty"`
-	DurationMs      int64                   `json:"durationMs"`
-	Inputs          map[string]any          `json:"inputs"`
-	Request         *RequestRecord          `json:"request,omitempty"`
-	Response        *ResponseRecord         `json:"response,omitempty"`
-	Outputs         map[string]any          `json:"outputs,omitempty"`
+	StepID     string          `json:"stepId,omitempty" redact:"-"`
+	Node       string          `json:"node" redact:"-"`
+	StartTime  time.Time       `json:"startTime,omitempty"`
+	DurationMs int64           `json:"durationMs"`
+	Inputs     map[string]any  `json:"inputs"`
+	Request    *RequestRecord  `json:"request,omitempty"`
+	Response   *ResponseRecord `json:"response,omitempty"`
+	Outputs    map[string]any  `json:"outputs,omitempty"`
+	// RefusedResource, on a step the API refused, is the path in its error
+	// body of the resource the refusal created all the same, which Outputs
+	// were read from (the template's refusedResource).
+	RefusedResource string                  `json:"refusedResource,omitempty" redact:"-"`
 	TransformScript string                  `json:"transformScript,omitempty"`
 	Validation      *ValidationRecord       `json:"validation,omitempty"`
 	Selections      []SelectionRecord       `json:"selections,omitempty"`

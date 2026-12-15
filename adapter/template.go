@@ -59,6 +59,13 @@ func (r TemplateRequest) MethodName() string { _, m, _ := protoreg.SplitFullMeth
 type TemplateResponse struct {
 	Extract   map[string]ExtractRule `yaml:"extract,omitempty"`
 	Transform string                 `yaml:"transform,omitempty"`
+	// RefusedResource is the path, in the body of a response with a failing
+	// status, of a resource the refused request created all the same, such as
+	// the PaymentIntent Stripe returns as error.payment_intent when it
+	// declines a confirmation. The step's outputs are read from the object
+	// there by the same extract rules and transform, so that its cleanup can
+	// name the resource. Empty means a refusal creates nothing.
+	RefusedResource string `yaml:"refusedResource,omitempty"`
 }
 
 // ExtractRule defines how to extract a single output from the response.
@@ -239,8 +246,28 @@ func ParseTemplate(data []byte) (*Template, error) {
 	default:
 		return nil, fmt.Errorf("unsupported protocol %q (%q and %q are supported)", t.Protocol, ProtocolHTTP, ProtocolGRPC)
 	}
+	if err := t.validateRefusedResource(); err != nil {
+		return nil, err
+	}
 
 	return &t, nil
+}
+
+// validateRefusedResource checks that a template that says where a refused
+// request's error body holds what it created names a part of the body, not
+// the whole error, and says how to read the resource's outputs.
+func (t *Template) validateRefusedResource() error {
+	path := t.Response.RefusedResource
+	if path == "" {
+		return nil
+	}
+	if p := normalizeJSONPath(strings.TrimSpace(path)); p == "" || p == "@this" {
+		return fmt.Errorf("response.refusedResource %q must name the field of the error body that holds the resource, as in error.payment_intent", path)
+	}
+	if len(t.Response.Extract) == 0 && t.Response.Transform == "" {
+		return fmt.Errorf("response.refusedResource needs response.extract or response.transform to read the resource's outputs by")
+	}
+	return nil
 }
 
 // validateHTTPRequest checks the fields an HTTP template needs, and that it
@@ -531,6 +558,31 @@ func (a *TemplateAdapter) ExtractOutputs(resp *Response) (map[string]any, error)
 	}
 
 	return outputs, nil
+}
+
+// RefusedOutputs reads the outputs of a resource that a refused request
+// created all the same: the object at the template's refusedResource path in
+// resp's body, read by the template's extract rules and transform as a
+// success's body is. It reports false, with no error, when the template names
+// no such path or the body holds no object there, so the refusal created
+// nothing the template knows of; an error means the object is there and its
+// outputs could not be read.
+func (a *TemplateAdapter) RefusedOutputs(resp *Response) (map[string]any, bool, error) {
+	path := a.tmpl.Response.RefusedResource
+	if path == "" || resp == nil || !json.Valid(resp.Body) {
+		return nil, false, nil
+	}
+	found := gjson.GetBytes(resp.Body, normalizeJSONPath(path))
+	if !found.IsObject() {
+		return nil, false, nil
+	}
+	resource := *resp
+	resource.Body = []byte(found.Raw)
+	outputs, err := a.ExtractOutputs(&resource)
+	if err != nil {
+		return nil, true, err
+	}
+	return outputs, true, nil
 }
 
 // readsBody reports whether any extract rule reads the response body.
