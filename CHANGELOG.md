@@ -6,6 +6,11 @@ the graph and plan formats may still change before 1.0.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-15
+
+A release about refusals: a refused step says what the API said, and a refusal that creates something anyway is
+cleaned up, so a failure's cause is on the console and one API's fault fails one run, not the runs after it.
+
 ### Added
 
 - `response.refusedResource` in a template names where a refused request's error body holds what it created all the
@@ -1458,7 +1463,8 @@ The first tagged version.
   headers, and OAuth2 token caching.
 - The Petstore example, the user documentation, and the Apache 2.0 license.
 
-[Unreleased]: https://github.com/gburgyan/aat/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/gburgyan/aat/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/gburgyan/aat/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/gburgyan/aat/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/gburgyan/aat/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/gburgyan/aat/compare/v0.3.2...v0.4.0

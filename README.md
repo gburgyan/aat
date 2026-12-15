@@ -103,7 +103,7 @@ Four complete projects against real, public APIs live in their own repositories.
 
 | Project | Scale | What it shows |
 |---------|-------|---------------|
-| [aat-duffel](https://github.com/gburgyan/aat-duffel) | 66 operations, 47 plans, 14 layers; 47/47 in ~3½ min | **Flight search and booking**, against an API with **no official OpenAPI spec**; everything in the README came from runs |
+| [aat-duffel](https://github.com/gburgyan/aat-duffel) | 65 operations, 46 plans, 14 layers; 46/46 in ~3½ min | **Flight search and booking**, against an API with **no official OpenAPI spec**; everything in the README came from runs |
 | [aat-stripe](https://github.com/gburgyan/aat-stripe) | 82 operations, 53 plans, 14 layers; 53/53 in ~5 min | **Card and bank payments, saved cards, refunds**: ~6,300 lines of graph and templates against Stripe's **205,000-line** vendored spec, with every exchange checked against it |
 | [aat-shippo](https://github.com/gburgyan/aat-shippo) | 46 of 70 operations, 28 plans, 9 layers; 28/28 in ~2½ min | **Rating, buying, refunding, and tracking shipments**: layers as the headline, with a lane × parcel matrix, six deterministic tracking fixtures, and real shipping labels rendered in the web UI |
 | [aat-qdrant](https://github.com/gburgyan/aat-qdrant) | all 52 public unary gRPC methods, 77 operations, 38 plans, 6 layers; 38/38 in ~70 s | **A vector database over gRPC**: the protobuf a real API sends (oneofs, maps, 64-bit ids, a cursor that is a message), errors asserted by status name, credentials as metadata, and a few REST reads of the same data checked against Qdrant's OpenAPI spec. It is what AAT's gRPC support was stress-tested against |
